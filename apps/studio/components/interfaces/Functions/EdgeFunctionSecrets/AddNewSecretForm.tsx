@@ -17,6 +17,7 @@ import {
   FormItem,
   FormLabel,
   FormMessage,
+  Textarea,
 } from 'ui'
 import { Input } from 'ui-patterns/DataInputs/Input'
 import z from 'zod'
@@ -235,24 +236,43 @@ export const AddNewSecretForm = () => {
                       <FormItem className="w-full relative">
                         <FormLabel>Value</FormLabel>
                         <FormControl>
-                          <Input
-                            {...field}
-                            type={isSecretVisible(fieldItem.id) ? 'text' : 'password'}
-                            data-1p-ignore
-                            data-lpignore="true"
-                            data-form-type="other"
-                            data-bwignore
-                            actions={
-                              <div className="mr-1">
-                                <Button
-                                  type="text"
-                                  className="px-1"
-                                  icon={isSecretVisible(fieldItem.id) ? <EyeOff /> : <Eye />}
-                                  onClick={() => handleToggleSecretVisibility(fieldItem.id)}
-                                />
-                              </div>
-                            }
-                          />
+                          <div className="relative">
+                            <Textarea
+                              {...field}
+                              rows={1}
+                              ref={(el) => {
+                                field.ref(el)
+                                if (el) {
+                                  el.style.height = 'auto'
+                                  el.style.height = Math.max(40, el.scrollHeight) + 'px'
+                                }
+                              }}
+                              data-1p-ignore
+                              data-lpignore="true"
+                              data-form-type="other"
+                              data-bwignore
+                              className="min-h-0 resize-none"
+                              style={
+                                {
+                                  WebkitTextSecurity: isSecretVisible(fieldItem.id)
+                                    ? undefined
+                                    : 'disc',
+                                } as React.CSSProperties
+                              }
+                              onChange={(e) => {
+                                field.onChange(e)
+                                e.currentTarget.style.height = 'auto'
+                                e.currentTarget.style.height =
+                                  Math.max(40, e.currentTarget.scrollHeight) + 'px'
+                              }}
+                            />
+                            <Button
+                              type="text"
+                              className="absolute right-1 top-1 px-1"
+                              icon={isSecretVisible(fieldItem.id) ? <EyeOff /> : <Eye />}
+                              onClick={() => handleToggleSecretVisibility(fieldItem.id)}
+                            />
+                          </div>
                         </FormControl>
                         <FormMessage />
                       </FormItem>
