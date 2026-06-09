@@ -5,6 +5,14 @@ keywords = [ "migration", "users" ]
 database_id = "7bd3de18-a4ab-4b76-85e4-b72924dacd2a"
 ---
 
+## Which migration do I need?
+
+This guide covers migrating auth users between two Supabase projects. If you're looking for migration guidance, choose the guide that matches your use case:
+
+- [**Migrating within Supabase**](/docs/guides/platform/migrating-within-supabase) — Migrate data between two Supabase projects
+- [**Migrating to Supabase**](/docs/guides/platform/migrating-to-supabase) — Migrate data from another database service (PostgreSQL, MySQL, Firebase, etc.) to Supabase
+- [**Database Migrations**](/docs/guides/deployment/database-migrations) — Manage versioned schema changes for your Supabase project using the CLI
+
 You can migrate all tables in the auth schema—including users and their hashed passwords—from one Supabase project to another. This means users do not need to reset or recreate their passwords after migration.
 
 ## Important: JWT secret and token validity
