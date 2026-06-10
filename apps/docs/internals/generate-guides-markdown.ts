@@ -2,8 +2,22 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { globby } from 'globby'
 import matter from 'gray-matter'
+import * as sharedDataPkg from 'shared-data'
 
+import { resolveSharedData } from '../components/SharedData.utils'
 import { getInternalLinkBaseUrl, prefixInternalLinks } from './internal-links'
+
+// Interop: tsx's ESM loader treats `shared-data` as CJS and exposes the
+// module under `.default`, while a webpack/Next build would expose the
+// named exports directly on the namespace. This script is only run by tsx,
+// but the fallback keeps it robust if that ever changes.
+const sharedDataModule = ((sharedDataPkg as any).default ??
+  sharedDataPkg) as typeof import('shared-data')
+const sharedData = {
+  config: sharedDataModule.config,
+  logConstants: sharedDataModule.logConstants,
+}
+type SharedDataKey = keyof typeof sharedData
 
 const PARTIALS_DIR = path.join(process.cwd(), 'content', '_partials')
 
@@ -95,6 +109,76 @@ function extractTitleAttr(attrs: string): string | null {
     .replace(/<[^>]+>/g, ' ')
     .replace(/\s+/g, ' ')
     .trim()
+}
+
+/**
+ * Inlines `<SharedData data="key">path</SharedData>` with the resolved value
+ * from the `shared-data` package. Only matches plain-text children (no `<` or
+ * `{`), so the render-function variant `<SharedData data="…">{(d) => …}</SharedData>`
+ * is left untouched and falls through to `stripJsxTags`.
+ */
+function convertSharedData(content: string): string {
+  return content.replace(
+    /<SharedData\s+data="([^"]+)">([^<{]+)<\/SharedData>/g,
+    (full, key, path) => {
+      const dataset = sharedData[key as SharedDataKey]
+      if (!dataset) return full
+      const value = resolveSharedData(dataset, path.trim())
+      return value === undefined ? full : String(value)
+    }
+  )
+}
+
+/**
+ * Replaces `<InfoTooltip ...>children</InfoTooltip>` with just its children,
+ * discarding the `tooltipContent` prop. Walks the opening tag with brace
+ * awareness so JSX expression props like `tooltipContent={<>…</>}` don't
+ * terminate parsing on a stray `>` (e.g. from `<br />` inside the prop).
+ */
+function convertInfoTooltip(content: string): string {
+  const openTagName = '<InfoTooltip'
+  const closeTag = '</InfoTooltip>'
+  let result = ''
+  let cursor = 0
+  while (cursor < content.length) {
+    const start = content.indexOf(openTagName, cursor)
+    if (start === -1) {
+      result += content.slice(cursor)
+      break
+    }
+    const after = content[start + openTagName.length]
+    if (after && !/[\s>]/.test(after)) {
+      // Different component starting with "InfoTooltip" — skip this match
+      result += content.slice(cursor, start + openTagName.length)
+      cursor = start + openTagName.length
+      continue
+    }
+    result += content.slice(cursor, start)
+
+    let i = start + openTagName.length
+    let depth = 0
+    while (i < content.length) {
+      const ch = content[i]
+      if (ch === '{') depth++
+      else if (ch === '}') depth--
+      else if (ch === '>' && depth === 0) break
+      i++
+    }
+    if (i >= content.length) {
+      result += content.slice(start)
+      break
+    }
+    const openEnd = i + 1
+    const closeIdx = content.indexOf(closeTag, openEnd)
+    if (closeIdx === -1) {
+      result += content.slice(start, openEnd)
+      cursor = openEnd
+      continue
+    }
+    result += content.slice(openEnd, closeIdx)
+    cursor = closeIdx + closeTag.length
+  }
+  return result
 }
 
 /**
@@ -213,7 +297,9 @@ async function generate() {
 
         const withPartials = await inlinePartials(rawContent)
         const withSteps = convertStepHike(withPartials)
-        const withLinks = convertLinkPanels(withSteps)
+        const withTooltips = convertInfoTooltip(withSteps)
+        const withSharedData = convertSharedData(withTooltips)
+        const withLinks = convertLinkPanels(withSharedData)
         const stripped = stripJsxTags(withLinks)
         const processed = prefixInternalLinks(stripped, linkBaseUrl)
 
